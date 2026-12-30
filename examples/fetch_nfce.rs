@@ -1,3 +1,7 @@
+//! Fetch and parse a Paraná NFC-e receipt from a URL.
+//!
+//! Run with `cargo run --example fetch_nfce -- <URL>`.
+
 use std::{env, error::Error, io};
 
 fn main() -> Result<(), Box<dyn Error>> {
