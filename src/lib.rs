@@ -1,4 +1,19 @@
 //! Parse the rendered HTML from Paraná's NFC-e consultation page.
+//!
+//! The crate parses HTML that you have already fetched; it does not make
+//! network requests. Brazilian-formatted monetary values are represented by
+//! [`Decimal`], and fields omitted from a receipt are represented by `None`.
+//!
+//! # Example
+//!
+//! ```
+//! use parana_nfce::parse_nfce_html;
+//!
+//! let html = r#"<div id="conteudo"></div>"#;
+//! let receipt = parse_nfce_html(html)?;
+//! assert!(receipt.products.is_empty());
+//! # Ok::<(), parana_nfce::ParseError>(())
+//! ```
 
 use rust_decimal::Decimal;
 use scraper::{ElementRef, Html, Selector};
@@ -7,31 +22,47 @@ use std::str::FromStr;
 /// A parsed Paraná NFC-e consultation page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Nfce {
+    /// Issuer information, when present.
     pub issuer: Option<Issuer>,
+    /// Product rows in the order they appear on the receipt.
     pub products: Vec<Product>,
+    /// Receipt totals. Missing values are `None`.
     pub totals: Totals,
+    /// Payment rows in the order they appear on the receipt.
     pub payments: Vec<Payment>,
+    /// General invoice details, when the corresponding section is present.
     pub invoice: Option<InvoiceInfo>,
+    /// Access key with whitespace and non-digit characters removed.
     pub access_key: Option<String>,
+    /// Consumer details, when the corresponding section is present.
     pub consumer: Option<Consumer>,
 }
 
 /// Issuer information shown at the top of the receipt.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Issuer {
+    /// Issuer's display name.
     pub name: Option<String>,
+    /// CNPJ as displayed on the page.
     pub cnpj: Option<String>,
+    /// Issuer's address as displayed on the page.
     pub address: Option<String>,
 }
 
 /// A product line from the receipt.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Product {
+    /// Product description.
     pub description: String,
+    /// Product code, when present.
     pub code: Option<String>,
+    /// Quantity parsed from the receipt's Brazilian-formatted number.
     pub quantity: Option<Decimal>,
+    /// Unit label, such as `un`.
     pub unit: Option<String>,
+    /// Unit price as a decimal number.
     pub unit_price: Option<Decimal>,
+    /// Line total as a decimal number.
     pub total: Option<Decimal>,
 }
 
@@ -39,40 +70,55 @@ pub struct Product {
 /// formatted values, such as `1.234,56`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Totals {
+    /// Total number of items.
     pub item_count: Option<u32>,
+    /// Sum of item values before discounts.
     pub gross_total: Option<Decimal>,
+    /// Discount amount.
     pub discounts: Option<Decimal>,
+    /// Amount payable.
     pub payable: Option<Decimal>,
+    /// Total taxes shown as incident on the receipt.
     pub tax_burden: Option<Decimal>,
 }
 
 /// A payment method and amount.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Payment {
+    /// Payment method label as displayed on the receipt.
     pub method: String,
+    /// Amount paid using this method.
     pub amount: Option<Decimal>,
 }
 
 /// General invoice information displayed on the page.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct InvoiceInfo {
+    /// Emission type, such as `EMISSÃO NORMAL`.
     pub emission_type: Option<String>,
+    /// Invoice number.
     pub number: Option<String>,
+    /// Invoice series.
     pub series: Option<String>,
+    /// Issue date and time as displayed on the page.
     pub issued_at: Option<String>,
+    /// Authorization protocol number.
     pub authorization_protocol: Option<String>,
 }
 
 /// Consumer information, when present on the receipt.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Consumer {
+    /// CPF as displayed on the page.
     pub cpf: Option<String>,
+    /// Consumer's name.
     pub name: Option<String>,
 }
 
 /// Errors returned when the HTML does not look like a Paraná NFC-e page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
+    /// The HTML did not contain the expected NFC-e receipt content.
     NotNfcePage,
 }
 
@@ -90,6 +136,19 @@ impl std::error::Error for ParseError {}
 ///
 /// The function parses already-fetched HTML; it does not perform network
 /// requests. Fields that are absent from a receipt are returned as `None`.
+///
+/// # Errors
+///
+/// Returns [`ParseError::NotNfcePage`] if the expected receipt content is
+/// missing.
+///
+/// # Example
+///
+/// ```
+/// let receipt = parana_nfce::parse_nfce_html(r#"<div id="conteudo"></div>"#)?;
+/// assert!(receipt.issuer.is_none());
+/// # Ok::<(), parana_nfce::ParseError>(())
+/// ```
 pub fn parse_nfce_html(html: &str) -> Result<Nfce, ParseError> {
     let document = Html::parse_document(html);
     if select_first(&document, "#conteudo").is_none() {
